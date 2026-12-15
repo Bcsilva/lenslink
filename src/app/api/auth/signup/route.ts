@@ -16,7 +16,10 @@ export async function POST(req: Request) {
     bio: formString(form, "bio"),
     hourlyRate: formString(form, "hourly_rate"),
   });
-  if (!result.ok) return go(req, withMessage("/signup", "error", result.error));
+  if (!result.ok) {
+    const back = next ? `/signup?next=${encodeURIComponent(next)}` : "/signup";
+    return go(req, withMessage(back, "error", result.error));
+  }
   const dest =
     next || (result.role === "photographer" ? "/dashboard/availability" : "/dashboard");
   const notice =
