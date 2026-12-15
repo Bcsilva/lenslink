@@ -108,14 +108,7 @@ export function Booker({
           <p className="text-sm font-semibold">
             {formatDuration(selected.duration)} · {formatMoney(total)} session · {formatMoney(deposit)} deposit (30%)
           </p>
-          {!user ? (
-            <a
-              className="btn btn-primary"
-              href={`/login?next=${encodeURIComponent(`/photographers/${photographerId}?duration=${selected.duration}&date=${selected.date}&time=${selected.time}`)}`}
-            >
-              Log in as a client to request this
-            </a>
-          ) : user.role !== "client" ? (
+          {user && user.role !== "client" ? (
             <p className="text-sm">You are logged in as a photographer. Request a session from a client account.</p>
           ) : (
             <form action="/api/bookings" method="post" className="flex flex-col gap-3">
@@ -123,6 +116,23 @@ export function Booker({
               <input type="hidden" name="date" value={selected.date} />
               <input type="hidden" name="time" value={selected.time} />
               <input type="hidden" name="duration" value={selected.duration} />
+              {!user ? (
+                <div className="flex flex-col gap-3">
+                  <h3 className="font-bold">Create a client account</h3>
+                  <label className="field">
+                    Name
+                    <input name="name" required minLength={2} maxLength={80} autoComplete="name" />
+                  </label>
+                  <label className="field">
+                    Email
+                    <input name="email" type="email" required autoComplete="username" />
+                  </label>
+                  <label className="field">
+                    Password
+                    <input name="password" type="password" required minLength={8} autoComplete="new-password" />
+                  </label>
+                </div>
+              ) : null}
               <label className="field">
                 Shoot address
                 <input name="location" required minLength={3} maxLength={200} placeholder="Parque Ibirapuera, portão 10" />
@@ -133,42 +143,48 @@ export function Booker({
               </label>
               <label className="field">
                 Phone
-                <input name="phone" type="tel" required defaultValue={user.phone} placeholder="+55 11 98888-0198" />
+                <input name="phone" type="tel" required defaultValue={user?.phone ?? ""} placeholder="+55 11 98888-0198" />
               </label>
-              <div className="checkout flex flex-col gap-3">
-                <div>
-                  <h3 className="font-bold">Simulated card deposit</h3>
-                  <p className="text-sm text-muted">
-                    {formatMoney(deposit)} now. This does not charge a real card and does not use Stripe. The remaining{" "}
-                    {formatMoney(total - deposit)} is paid off-app after the shoot. Try 4242 4242 4242 4242.
-                  </p>
-                </div>
-                <label className="field">
-                  Name on card
-                  <input name="card_name" required autoComplete="cc-name" placeholder="Alex Rivera" />
-                </label>
-                <label className="field">
-                  Card number
-                  <input name="card_number" required inputMode="numeric" autoComplete="cc-number" placeholder="4242 4242 4242 4242" />
-                </label>
-                <div className="grid grid-cols-2 gap-3">
-                  <label className="field">
-                    Expiry
-                    <input name="card_exp" required autoComplete="cc-exp" placeholder="12/30" />
-                  </label>
-                  <label className="field">
-                    CVC
-                    <input name="card_cvc" required inputMode="numeric" autoComplete="cc-csc" placeholder="123" />
-                  </label>
-                </div>
-              </div>
+              <PaymentFields deposit={deposit} balance={total - deposit} />
               <button className="btn btn-primary" type="submit">
-                Request session · {formatMoney(deposit)} deposit
+                {user ? `Request session · ${formatMoney(deposit)} deposit` : `Create account and request · ${formatMoney(deposit)} deposit`}
               </button>
             </form>
           )}
         </div>
       ) : null}
     </section>
+  );
+}
+
+function PaymentFields({ deposit, balance }: { deposit: number; balance: number }) {
+  return (
+    <div className="checkout flex flex-col gap-3">
+      <div>
+        <h3 className="font-bold">Simulated card deposit</h3>
+        <p className="text-sm text-muted">
+          {formatMoney(deposit)} now. This does not charge a real card and does not use Stripe. The remaining {formatMoney(balance)} is
+          paid off-app after the shoot. Try 4242 4242 4242 4242.
+        </p>
+      </div>
+      <label className="field">
+        Name on card
+        <input name="card_name" required autoComplete="cc-name" placeholder="Alex Rivera" />
+      </label>
+      <label className="field">
+        Card number
+        <input name="card_number" required inputMode="numeric" autoComplete="cc-number" placeholder="4242 4242 4242 4242" />
+      </label>
+      <div className="grid grid-cols-2 gap-3">
+        <label className="field">
+          Expiry
+          <input name="card_exp" required autoComplete="cc-exp" placeholder="12/30" />
+        </label>
+        <label className="field">
+          CVC
+          <input name="card_cvc" required inputMode="numeric" autoComplete="cc-csc" placeholder="123" />
+        </label>
+      </div>
+    </div>
   );
 }

@@ -72,6 +72,16 @@ button, input, textarea, select { font: inherit; color: inherit; }
 }
 .nav-link:hover { color: var(--color-ink); }
 
+.footer-signup {
+  margin-left: auto;
+  flex: none;
+  color: var(--color-muted);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.footer-signup:hover { color: var(--color-ink); }
+
 .btn {
   display: inline-flex;
   align-items: center;
