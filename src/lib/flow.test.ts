@@ -23,6 +23,43 @@ after(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
+test("an existing database keeps users and accepts a repeated email", async () => {
+  const Database = (await import("better-sqlite3")).default;
+  const { applySchema } = await import("./db");
+  const db = new Database(":memory:");
+  db.exec(`
+    CREATE TABLE users (
+      id TEXT PRIMARY KEY,
+      email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+      password_hash TEXT NOT NULL,
+      role TEXT NOT NULL CHECK (role IN ('client', 'photographer')),
+      name TEXT NOT NULL,
+      phone TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
+    CREATE TABLE sessions (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      expires_at TEXT NOT NULL
+    );
+  `);
+  db.prepare(
+    "INSERT INTO users (id, email, password_hash, role, name, phone, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+  ).run("usr_old", "old@example.com", "hash", "client", "Old", "", "2026-01-01T00:00:00.000Z");
+  db.prepare("INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)").run("ses_old", "usr_old", "2026-12-31T00:00:00.000Z");
+  applySchema(db);
+  db.prepare(
+    "INSERT INTO users (id, email, password_hash, role, name, phone, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+  ).run("usr_new", "old@example.com", "hash", "photographer", "New", "", "2026-01-02T00:00:00.000Z");
+  const count = db.prepare("SELECT COUNT(*) AS n FROM users WHERE email = ?").get("old@example.com") as { n: number };
+  const session = db.prepare("SELECT user_id AS userId FROM sessions WHERE id = ?").get("ses_old") as { userId: string };
+  const sql = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'").get() as { sql: string };
+  assert.equal(count.n, 2);
+  assert.equal(session.userId, "usr_old");
+  assert.equal(/\bUNIQUE\b/i.test(sql.sql), false);
+  db.close();
+});
+
 test("demo booking flow: request, accept, refund, remind, decline, review", async () => {
   const availability = await import("./availability");
   const auth = await import("./auth-core");
@@ -159,5 +196,40 @@ test("demo booking flow: request, accept, refund, remind, decline, review", asyn
       availability.setWeeklyAvailability(photographer.userId, [{ dayOfWeek: 1, startTime: "09:00", endTime: "12:00" }]).ok,
       true,
     );
+  }
+
+  const sameEmailPhotographer = auth.signup({
+    role: "photographer",
+    name: "Nia Studio",
+    email: "nia@example.com",
+    password: "studio-demo",
+    phone: "",
+    city: "São Paulo",
+    bio: "The same address, used this time for a photographer account.",
+    hourlyRate: "90",
+  });
+  assert.equal(sameEmailPhotographer.ok, true);
+  const clientAgain = auth.loginUser("nia@example.com", "another-demo");
+  assert.equal(clientAgain.ok && clientAgain.user.role, "client");
+  assert.equal(clientAgain.ok && clientAgain.user.name, "Nia Costa");
+  const studio = auth.loginUser("nia@example.com", "studio-demo");
+  assert.equal(studio.ok && studio.user.role, "photographer");
+  const shared = auth.signup({
+    role: "client",
+    name: "Nia Shared",
+    email: "nia@example.com",
+    password: "another-demo",
+    phone: "",
+    city: "",
+    bio: "",
+    hourlyRate: "",
+  });
+  assert.equal(shared.ok, true);
+  const ambiguous = auth.loginUser("nia@example.com", "another-demo");
+  assert.equal(ambiguous.ok, false);
+  if (!ambiguous.ok) {
+    assert.equal(ambiguous.accounts?.length, 2);
+    const picked = auth.loginUser("nia@example.com", "another-demo", ambiguous.accounts?.[1]?.id);
+    assert.equal(picked.ok && picked.user.name, ambiguous.accounts?.[1]?.name);
   }
 });

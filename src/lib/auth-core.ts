@@ -53,18 +53,28 @@ export function deleteSession(sessionId: string) {
   getDb().prepare("DELETE FROM sessions WHERE id = ?").run(sessionId);
 }
 
+export type LoginAccount = { id: string; name: string; role: Role };
+
 export function loginUser(
   email: string,
   password: string,
-): { ok: true; sessionId: string; user: User } | { ok: false; error: string } {
+  accountId = "",
+): { ok: true; sessionId: string; user: User } | { ok: false; error: string; accounts?: LoginAccount[] } {
   const normalized = email.trim().toLowerCase();
-  const row = getDb()
+  const rows = getDb()
     .prepare("SELECT id, email, password_hash, role, name, phone FROM users WHERE email = ?")
-    .get(normalized) as (User & { password_hash: string }) | undefined;
-  if (!row || !bcrypt.compareSync(password, row.password_hash)) {
-    return { ok: false, error: "Email or password is wrong." };
+    .all(normalized) as (User & { password_hash: string })[];
+  const matches = rows.filter((row) => bcrypt.compareSync(password, row.password_hash));
+  if (matches.length === 0) return { ok: false, error: "Email or password is wrong." };
+  const chosen = matches.length === 1 ? matches[0] : matches.find((row) => row.id === accountId);
+  if (!chosen) {
+    return {
+      ok: false,
+      error: "That email and password match more than one account. Choose which one to open.",
+      accounts: matches.map((row) => ({ id: row.id, name: row.name, role: row.role })),
+    };
   }
-  const user: User = { id: row.id, email: row.email, role: row.role, name: row.name, phone: row.phone };
+  const user: User = { id: chosen.id, email: chosen.email, role: chosen.role, name: chosen.name, phone: chosen.phone };
   return { ok: true, sessionId: createSession(user.id), user };
 }
 
@@ -110,29 +120,24 @@ export function signup(input: SignupInput): { ok: true; userId: string; role: Ro
   const id = newId("usr");
   const now = new Date().toISOString();
   const hash = bcrypt.hashSync(input.password, 10);
-  try {
-    const run = getDb().transaction(() => {
+  const run = getDb().transaction(() => {
+    getDb()
+      .prepare(
+        `INSERT INTO users (id, email, password_hash, role, name, phone, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(id, email, hash, role, name, phone, now);
+    if (role === "photographer") {
       getDb()
         .prepare(
-          `INSERT INTO users (id, email, password_hash, role, name, phone, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO photographer_profiles
+            (user_id, bio, city, hourly_rate_cents, session_lengths, calendar_token)
+           VALUES (?, ?, ?, ?, ?, ?)`,
         )
-        .run(id, email, hash, role, name, phone, now);
-      if (role === "photographer") {
-        getDb()
-          .prepare(
-            `INSERT INTO photographer_profiles
-              (user_id, bio, city, hourly_rate_cents, session_lengths, calendar_token)
-             VALUES (?, ?, ?, ?, ?, ?)`,
-          )
-          .run(id, bio, city, rate, JSON.stringify([60, 120]), newToken());
-      }
-    });
-    run.immediate();
-  } catch (error) {
-    if (isConstraint(error)) return { ok: false, error: "An account with that email already exists." };
-    throw error;
-  }
+        .run(id, bio, city, rate, JSON.stringify([60, 120]), newToken());
+    }
+  });
+  run.immediate();
   return { ok: true, userId: id, role };
 }
 
@@ -173,6 +178,3 @@ export function updatePhotographerProfile(
   return { ok: true as const };
 }
 
-function isConstraint(error: unknown) {
-  return Boolean(error && typeof error === "object" && "code" in error && String(error.code).includes("CONSTRAINT"));
-}

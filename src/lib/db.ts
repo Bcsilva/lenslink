@@ -17,18 +17,22 @@ export function getDb() {
     db.pragma("journal_mode = WAL");
     db.pragma("foreign_keys = ON");
     db.pragma("busy_timeout = 3000");
-    migrate(db);
+    applySchema(db);
     seed(db);
     globalForDb.lenslink = db;
   }
   return globalForDb.lenslink;
 }
 
+export function applySchema(db: Database.Database) {
+  migrate(db);
+}
+
 function migrate(db: Database.Database) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS users (
       id TEXT PRIMARY KEY,
-      email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+      email TEXT NOT NULL COLLATE NOCASE,
       password_hash TEXT NOT NULL,
       role TEXT NOT NULL CHECK (role IN ('client', 'photographer')),
       name TEXT NOT NULL,
@@ -115,9 +119,34 @@ function migrate(db: Database.Database) {
       created_at TEXT NOT NULL
     );
 
+    CREATE INDEX IF NOT EXISTS idx_users_email ON users (email);
     CREATE INDEX IF NOT EXISTS idx_bookings_photographer ON bookings (photographer_id, starts_at);
     CREATE INDEX IF NOT EXISTS idx_bookings_client ON bookings (client_id, starts_at);
     CREATE INDEX IF NOT EXISTS idx_outbox_user ON outbox (recipient_user_id, created_at);
     CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions (user_id);
   `);
+  allowDuplicateEmails(db);
+}
+
+function allowDuplicateEmails(db: Database.Database) {
+  const row = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'").get() as { sql: string } | undefined;
+  if (!row?.sql || !/\bUNIQUE\b/i.test(row.sql)) return;
+  db.pragma("foreign_keys = OFF");
+  db.exec(`
+    CREATE TABLE users_email_open (
+      id TEXT PRIMARY KEY,
+      email TEXT NOT NULL COLLATE NOCASE,
+      password_hash TEXT NOT NULL,
+      role TEXT NOT NULL CHECK (role IN ('client', 'photographer')),
+      name TEXT NOT NULL,
+      phone TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
+    INSERT INTO users_email_open (id, email, password_hash, role, name, phone, created_at)
+      SELECT id, email, password_hash, role, name, phone, created_at FROM users;
+    DROP TABLE users;
+    ALTER TABLE users_email_open RENAME TO users;
+    CREATE INDEX IF NOT EXISTS idx_users_email ON users (email);
+  `);
+  db.pragma("foreign_keys = ON");
 }
