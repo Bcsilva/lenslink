@@ -45,7 +45,7 @@ Sign up still works if you want a fresh client or photographer. A new photograph
 
 - Email and password signup. Each account is either a client or a photographer.
 - Browse photographers, open a profile, and see open dates and times for the next three weeks.
-- Request a session with a shoot address, a short note, and a phone number. Submitting creates a **requested** booking and opens `/booking/[id]` immediately. That URL is the shareable pass.
+- Request a session with a shoot address, a short note, and a phone number. A logged-in client sends the request from the photographer page. A visitor creates the client account on that same step, then pays the deposit, without a detour to the signup page. Submitting creates a **requested** booking and opens `/booking/[id]` immediately. That URL is the shareable pass.
 - The pass shows status, address, date, time, and the client's phone number without a login.
 - Photographers accept (status becomes **upcoming** and stays on the calendar) or decline (status **cancelled**, removed from the calendar, deposit refunded).
 - Clients see their bookings and can cancel. Photographers see requests, an upcoming list, a month calendar, and history.

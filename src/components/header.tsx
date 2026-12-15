@@ -65,14 +65,9 @@ export async function Header() {
 
 function GuestLinks() {
   return (
-    <>
-      <a href="/login" className="nav-link">
-        Log in
-      </a>
-      <a href="/signup" className="btn btn-primary px-3 py-1 text-sm">
-        Sign up
-      </a>
-    </>
+    <a href="/login" className="nav-link">
+      Log in
+    </a>
   );
 }
 
